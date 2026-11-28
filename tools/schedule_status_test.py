@@ -33,7 +33,7 @@ class ScheduleStatus(unittest.TestCase):
         return json.loads(result.stdout)
     def test_valid_active_interval(self):
         self.write('automation.json',self.data)
-        self.assertEqual(self.status(),dict(source='managed',state='scheduled',interval=10))
+        self.assertEqual(self.status(),dict(source='managed',state='scheduled',interval=10,threshold_gib=300))
     def test_saved_configuration_without_active_cron_is_unknown(self):
         self.write('automation.json',self.data);(self.root/'cron').write_text('')
         self.assertEqual(self.status()['state'],'unknown')

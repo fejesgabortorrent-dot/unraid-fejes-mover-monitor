@@ -112,6 +112,9 @@ if(!is_array($forecast)||($forecast['version']??null)!==1||($forecast['age_days'
 if($forecast!==null&&($forecast['completed_seed_mode']??false)!==$completedSeedMode)$forecast=null;
 if($forecast!==null&&$completedSeedMode&&(($forecast['cache_start_percent']??null)!==$cacheStart||($forecast['cache_stop_percent']??null)!==$cacheStop))$forecast=null;
 $skipLabels=[
+ 'completed_seed_over_both_limits'=>$t('Az egység túl nagy és túl sok fájlt tartalmaz egy körhöz','Unit exceeds both the size and file count limits','Einheit überschreitet Größen- und Dateianzahllimit'),
+ 'completed_seed_over_byte_limit'=>$t('Az egység túllépi a kör méretkorlátját','Unit exceeds the size limit','Einheit überschreitet das Größenlimit'),
+ 'completed_seed_over_file_limit'=>$t('Az egység túllépi a kör fájlszámkorlátját','Unit exceeds the file count limit','Einheit überschreitet das Dateianzahllimit'),
  'completed_seed_unverified'=>$t('Még nem teljes, nem ellenőrzött vagy a körkorlátba nem férő egység','Incomplete, unverified or over-limit unit','Unvollständige, ungeprüfte oder zu große Einheit'),
  'ratio_not_met'=>$t('A torrent aránya alacsony vagy nem ellenőrizhető','Torrent ratio below target or unavailable','Torrent-Verhältnis zu niedrig oder unbekannt'),
  'too_young'=>$t('Még túl fiatal','Too young','Noch zu jung'),

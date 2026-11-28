@@ -37,6 +37,20 @@ class CompletedSeedWorker(unittest.TestCase):
         self.assertFalse(out['forecast']['rows'][0]['ratio_target_met'])
         write.assert_called_once()
 
+    def test_completed_preview_reports_which_unit_limits_are_exceeded(self):
+        limit = 16 * 1024**3
+        sizes = [(limit, 128), (limit + 1, 128), (limit, 129), (limit + 1, 129)]
+        rows = [{'file': str(index), 'unit_bytes': size, 'unit_files': files}
+                for index, (size, files) in enumerate(sizes)]
+        with patch.object(service.n, 'read_json',
+                          return_value={'completed_seed_mode': True, 'batch_gib': 16}), \
+             patch.object(service.pilot, 'plan', return_value=[]):
+            result = service.preview({'forecast': {'rows': rows}})
+        self.assertEqual(result['candidate_count'], 0)
+        self.assertEqual([row['reason'] for row in rows], [
+            'completed_seed_unverified', 'completed_seed_over_byte_limit',
+            'completed_seed_over_file_limit', 'completed_seed_over_both_limits'])
+
     def invoke(self, settings, units=None, latch=False, guard='pass', cycle=True):
         units = units if units is not None else [{'unit_digest': 'a', 'bytes': 1024}]
         configured = {'version': 1, 'batch_gib': 16, **settings}
