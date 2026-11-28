@@ -55,9 +55,12 @@ def run_owner_pilot(*, authorization, report_path, initial_evidence, fresh_evide
     """
     marker, report = Path(authorization), Path(report_path)
     host = os.uname().nodename
-    root = {'FejesNAS': Path('/mnt/disk5/biztonsagi_mentesek'),
-            'FejesMover-Test': Path('/mnt/disk1/fm-acceptance')}.get(host)
-    if root is None or not report.parent.is_relative_to(root):
+    from completed_seed_pilot import environment
+    try:
+        root = environment()
+    except (ValueError, OSError):
+        return {'state': 'blocked', 'reason': 'pilot_host_or_evidence_root'}
+    if report.parent.parent != root or '..' in report.parts:
         return {'state': 'blocked', 'reason': 'pilot_host_or_evidence_root'}
     if (marker.parent != report.parent or report.name != 'active-seed-pilot-last.json'
             or any(p.is_symlink() for p in (marker, *marker.parents))

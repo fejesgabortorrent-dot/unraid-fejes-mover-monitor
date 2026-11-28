@@ -59,13 +59,21 @@ def environment():
         if not {'FMTESTPARITY24', 'FMTESTDATA16', 'FMTESTCACHE08'}.issubset(serials):
             raise ValueError('Disposable disks missing')
         root = Path('/mnt/disk1/fm-acceptance')
+    elif n.PROFILE.backup_disk is not None:
+        disk = Path('/mnt') / n.PROFILE.backup_disk
+        if disk not in n.array_disks() or n.PROFILE.pool != 'cache':
+            raise ValueError('Unverified backup disk or unsupported pool')
+        root = disk / '.fejes-mover-backups'
+        info = root.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077:
+            raise ValueError('Private root-owned backup directory required')
     elif host == 'FejesNAS':
         if (n.PROFILE.pool, n.PROFILE.share, n.PROFILE.torrent_container) != ('cache', 'Filmek', 'binhex-qbittorrentvpn'):
             raise ValueError('Owner NAS profile mismatch')
         root = Path('/mnt/disk5/biztonsagi_mentesek')
     else:
         raise ValueError('Unsupported pilot host')
-    if not os.path.ismount(root.parents[0] if host == 'FejesMover-Test' else Path('/mnt/disk5')):
+    if not os.path.ismount(root.parent):
         raise ValueError('Evidence disk not mounted')
     if any(p.is_symlink() for p in (root, *root.parents)):
         raise ValueError('Evidence path is a symlink')

@@ -34,6 +34,7 @@ class SelectiveProfile:
     share: str
     torrent_container: str
     launcher_script: str
+    backup_disk: str | None = None
 
     @property
     def source(self):
@@ -78,4 +79,9 @@ def load_profile(path=PROFILE_PATH):
         'torrent_container': _name(data.get('torrent_container'), 'torrent_container'),
         'launcher_script': _script(data.get('launcher_script')),
     }
+    if 'backup_disk' in data:
+        disk = data['backup_disk']
+        if not isinstance(disk, str) or not re.fullmatch(r'disk[1-9][0-9]*', disk):
+            raise ValueError('Invalid profile backup_disk')
+        values['backup_disk'] = disk
     return SelectiveProfile(**values)
