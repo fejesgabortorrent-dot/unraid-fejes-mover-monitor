@@ -77,9 +77,16 @@ def preview(report, update=False):
     for row in forecast['rows']:
         row.update(age_ready_at=None, ratio_target_met=False, unit_blockers=[], unit_blocker_count=0)
         unit = members.get(n.ROOT + '/' + row['file'])
-        row['reason'] = 'ready' if unit else 'completed_seed_unverified'
         if unit:
-            row.update(unit_files=unit['files'], unit_bytes=unit['bytes'])
+            row.update(reason='ready', unit_files=unit['files'], unit_bytes=unit['bytes'])
+        elif row.get('unit_bytes', 0) > limit and row.get('unit_files', 0) > pilot.MAX_FILES:
+            row['reason'] = 'completed_seed_over_both_limits'
+        elif row.get('unit_bytes', 0) > limit:
+            row['reason'] = 'completed_seed_over_byte_limit'
+        elif row.get('unit_files', 0) > pilot.MAX_FILES:
+            row['reason'] = 'completed_seed_over_file_limit'
+        else:
+            row['reason'] = 'completed_seed_unverified'
     report.update(completed_seed_mode=True, candidate_count=len(members),
                   skipped_counts=dict(Counter(row['reason'] for row in forecast['rows'] if row['reason'] != 'ready')))
     if update:
