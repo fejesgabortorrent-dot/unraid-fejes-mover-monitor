@@ -30,3 +30,14 @@ profile is used and the UI remains Observer by default.
 Before publication, a profile must be reviewed on the target NAS in Observer
 mode. The profile is not a replacement for the release gate, live read-back,
 or an explicit Advanced-mode acknowledgement.
+
+### Completed downloads on another Unraid 7 host
+
+For a cache pool named `cache`, set the actual share, compatible qBittorrent
+container and existing launcher in the local profile. Add `"backup_disk": "disk1"`
+with the assigned array data disk chosen by the administrator. Create
+`.fejes-mover-backups` directly on that mounted disk, owned by root, mode 0700.
+The worker verifies disk assignment, health, mount and private directory before
+preparing the rollback archive and again before accepting the authorization.
+The existing Advanced mode, share direction, maintenance, launcher, torrent
+inventory and verification checks still apply. Other pool names are unsupported.
