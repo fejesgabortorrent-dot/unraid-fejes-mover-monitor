@@ -1658,6 +1658,9 @@ if(!is_array($forecast)||($forecast['version']??null)!==1||($forecast['age_days'
 if($forecast!==null&&($forecast['completed_seed_mode']??false)!==$completedSeedMode)$forecast=null;
 if($forecast!==null&&$completedSeedMode&&(($forecast['cache_start_percent']??null)!==$cacheStart||($forecast['cache_stop_percent']??null)!==$cacheStop))$forecast=null;
 $skipLabels=[
+ 'completed_seed_over_both_limits'=>$t('Az egység túl nagy és túl sok fájlt tartalmaz egy körhöz','Unit exceeds both the size and file count limits','Einheit überschreitet Größen- und Dateianzahllimit'),
+ 'completed_seed_over_byte_limit'=>$t('Az egység túllépi a kör méretkorlátját','Unit exceeds the size limit','Einheit überschreitet das Größenlimit'),
+ 'completed_seed_over_file_limit'=>$t('Az egység túllépi a kör fájlszámkorlátját','Unit exceeds the file count limit','Einheit überschreitet das Dateianzahllimit'),
  'completed_seed_unverified'=>$t('Még nem teljes, nem ellenőrzött vagy a körkorlátba nem férő egység','Incomplete, unverified or over-limit unit','Unvollständige, ungeprüfte oder zu große Einheit'),
  'ratio_not_met'=>$t('A torrent aránya alacsony vagy nem ellenőrizhető','Torrent ratio below target or unavailable','Torrent-Verhältnis zu niedrig oder unbekannt'),
  'too_young'=>$t('Még túl fiatal','Too young','Noch zu jung'),
@@ -6217,6 +6220,7 @@ from active_seed_host import run_owner_pilot
 
 RUNNING = {'uploading', 'stalledUP', 'queuedUP'}
 LIMIT = 32 * 1024**3
+MAX_FILES = 128
 
 
 def event(directory, name, **fields):
@@ -6376,7 +6380,7 @@ def plan():
     result = []
     for group in unit_groups(files, n.ROOT, torrents, mounts):
         size = sum(current[k]['signature'][2] for k in group)
-        if size > LIMIT or len(group) > 128 or any(within(k, n.ROOT + '/EMBY') for k in group):
+        if size > LIMIT or len(group) > MAX_FILES or any(within(k, n.ROOT + '/EMBY') for k in group):
             continue
         owners = owners_for(group, torrents, mounts)
         if not owners or any(t.get('progress') != 1 or t.get('state') not in RUNNING or t.get('dlspeed') != 0 for t in owners):
@@ -6676,9 +6680,16 @@ def preview(report, update=False):
     for row in forecast['rows']:
         row.update(age_ready_at=None, ratio_target_met=False, unit_blockers=[], unit_blocker_count=0)
         unit = members.get(n.ROOT + '/' + row['file'])
-        row['reason'] = 'ready' if unit else 'completed_seed_unverified'
         if unit:
-            row.update(unit_files=unit['files'], unit_bytes=unit['bytes'])
+            row.update(reason='ready', unit_files=unit['files'], unit_bytes=unit['bytes'])
+        elif row.get('unit_bytes', 0) > limit and row.get('unit_files', 0) > pilot.MAX_FILES:
+            row['reason'] = 'completed_seed_over_both_limits'
+        elif row.get('unit_bytes', 0) > limit:
+            row['reason'] = 'completed_seed_over_byte_limit'
+        elif row.get('unit_files', 0) > pilot.MAX_FILES:
+            row['reason'] = 'completed_seed_over_file_limit'
+        else:
+            row['reason'] = 'completed_seed_unverified'
     report.update(completed_seed_mode=True, candidate_count=len(members),
                   skipped_counts=dict(Counter(row['reason'] for row in forecast['rows'] if row['reason'] != 'ready')))
     if update:

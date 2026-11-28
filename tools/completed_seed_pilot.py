@@ -26,6 +26,7 @@ from active_seed_host import run_owner_pilot
 
 RUNNING = {'uploading', 'stalledUP', 'queuedUP'}
 LIMIT = 32 * 1024**3
+MAX_FILES = 128
 
 
 def event(directory, name, **fields):
@@ -185,7 +186,7 @@ def plan():
     result = []
     for group in unit_groups(files, n.ROOT, torrents, mounts):
         size = sum(current[k]['signature'][2] for k in group)
-        if size > LIMIT or len(group) > 128 or any(within(k, n.ROOT + '/EMBY') for k in group):
+        if size > LIMIT or len(group) > MAX_FILES or any(within(k, n.ROOT + '/EMBY') for k in group):
             continue
         owners = owners_for(group, torrents, mounts)
         if not owners or any(t.get('progress') != 1 or t.get('state') not in RUNNING or t.get('dlspeed') != 0 for t in owners):
