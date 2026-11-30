@@ -419,8 +419,18 @@ def run(action, approval=None, confirm=None, pilot_directory=None):
         if action == 'inspect':
             return {'eligible':True,'requires_explicit_approval':True,
                     'report_sha256':digest,**checks}
-        if (not isinstance(approval,str) or approval != digest or
-                confirm != CONFIRM):
+        automatic = action == 'recover_completed_seed'
+        if automatic:
+            settings = mover.read_json(mover.CONFIG, {})
+            if (pilot_directory is None or settings.get('completed_seed_mode') is not True
+                    or prior.get('state') != 'inspection_required'
+                    or prior.get('failure_type') != 'UnitInspectionRequired'
+                    or prior.get('native_outcome') != {
+                        'state': 'skipped', 'reason': 'fresh_conditions_changed',
+                        'admission_reason': 'owner_not_quiescent_complete_seed',
+                    } or checks.get('checked_retained_files', 0) < 1):
+                raise ValueError('Automatic completed-seed recovery is ineligible')
+        elif not isinstance(approval, str) or approval != digest or confirm != CONFIRM:
             raise ValueError('Explicit matching approval token required')
         # Reinspect under the same coordination locks; do not act on stale results.
         raw2,digest2,prior2,checks2=inspect_locked(pilot_directory) if pilot_directory else inspect_locked()
@@ -441,7 +451,9 @@ def run(action, approval=None, confirm=None, pilot_directory=None):
         # Cooldown before unlocking: failed recoveries may only cause a longer wait.
         mover.atomic_json(mover.ATTEMPT,int(time.time()))
         record=dict(prior2)
-        record.update(state='deferred',reason='manually_verified_inspection_recovery',
+        reason = ('automatically_verified_inspection_recovery' if automatic
+                  else 'manually_verified_inspection_recovery')
+        record.update(state='deferred', reason=reason,
                       requires_inspection=False,active_file_started=False)
         record.pop('error_code',None)
         record.pop('error',None)
@@ -452,7 +464,7 @@ def run(action, approval=None, confirm=None, pilot_directory=None):
                             'matched_torrents':checks['matched_torrents'],
                             'verified_torrent_files':checks['verified_torrent_files'],
                             'historical_torrent_continuity':'not_available',
-                            'operator_approved':True}
+                            'operator_approved':not automatic}
         mover.atomic_json(mover.LAST,record)
         if stale_pid is not None:
             if orphan_pid(prior2) != stale_pid:

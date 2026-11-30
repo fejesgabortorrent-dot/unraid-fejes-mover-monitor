@@ -209,6 +209,36 @@ class RecoveryDispatch(unittest.TestCase):
         self.assertEqual(record['moved_files'],1)
         self.assertEqual(record['recovery']['historical_torrent_continuity'],'not_available')
 
+    def test_automatic_recovery_accepts_only_verified_partial_seed_deferral(self):
+        from pathlib import Path
+
+        self.payload.update(state='inspection_required', failure_type='UnitInspectionRequired',
+                            native_outcome={'state': 'skipped', 'reason': 'fresh_conditions_changed',
+                                            'admission_reason': 'owner_not_quiescent_complete_seed'})
+        self.checks['checked_retained_files'] = 1
+        with patch.object(recovery, 'backup_locked', return_value=Path('/mnt/disk5/saved.json')) as backup, \
+             patch.object(recovery.mover, 'atomic_json') as write, \
+             patch.object(recovery.mover, 'read_json', return_value={'completed_seed_mode': True, 'state': 'deferred'}), \
+             patch.object(type(recovery.mover.LAST), 'read_bytes', return_value=self.raw), \
+             patch.object(recovery.hashlib, 'sha256') as digest:
+            digest.return_value.hexdigest.return_value = self.digest
+            with self.assertRaises(ValueError):
+                recovery.run('recover_completed_seed')
+            self.payload['native_outcome']['admission_reason'] = 'uncertain'
+            with self.assertRaises(ValueError):
+                recovery.run('recover_completed_seed', pilot_directory='/private/run')
+            backup.assert_not_called()
+            write.assert_not_called()
+
+            self.payload['native_outcome']['admission_reason'] = 'owner_not_quiescent_complete_seed'
+            out = recovery.run('recover_completed_seed', pilot_directory='/private/run')
+            self.assertTrue(out['recovered'])
+            backup.assert_called_once()
+            record = write.call_args.args[1]
+            self.assertFalse(record['requires_inspection'])
+            self.assertFalse(record['recovery']['operator_approved'])
+            self.assertEqual(record['reason'], 'automatically_verified_inspection_recovery')
+
     def test_changed_evidence_cannot_unlock(self):
         with patch.object(recovery,'inspect_locked',side_effect=[
             (self.raw,self.digest,self.payload,self.checks),
