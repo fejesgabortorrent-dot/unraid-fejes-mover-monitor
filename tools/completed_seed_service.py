@@ -6,12 +6,15 @@ ownership, locking, inspection and per-file native verification remain required.
 The existing scheduler is the only scheduler; this module creates no cron job.
 """
 import fcntl
+import re
+import subprocess
 from collections import Counter
 import time
 import shutil
 from cache_hysteresis import evaluate, limits
 
 import completed_seed_pilot as pilot
+import selective_recovery as recovery
 
 n = pilot.n
 
@@ -36,11 +39,24 @@ def run(origin='manual'):
     settings = n.read_json(n.CONFIG, {})
     if not configured(settings):
         return {'state': 'blocked', 'reason': 'completed_seed_mode_not_enabled'}
-    pilot.environment()
+    evidence_root = pilot.environment()
     limit = min(n.batch_bytes(settings.get('batch_gib', 16)), pilot.LIMIT)
     with open('/var/run/fejes-completed-service.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if n.PID.exists() or n.needs_inspection(n.read_json(n.LAST, {})):
+        if n.PID.exists():
+            return {'state': 'blocked', 'reason': 'mover_or_inspection'}
+        prior = n.read_json(n.LAST, {})
+        if n.needs_inspection(prior):
+            event_summary = n.read_json(n.BASE / 'completed-seed-events.json', {})
+            run_id = event_summary.get('run_id') if isinstance(event_summary, dict) else None
+            if isinstance(run_id, str) and re.fullmatch(r'fejes-completed-seed-pilot-[0-9]+', run_id):
+                try:
+                    recovery.run('recover_completed_seed', pilot_directory=evidence_root / run_id)
+                except (ValueError, OSError, TypeError, KeyError, subprocess.SubprocessError):
+                    return {'state': 'blocked', 'reason': 'completed_seed_recovery_unverified'}
+                # A later ordinary cycle applies the configured thresholds
+                # and independently selects the cache files still eligible.
+                return {'state': 'deferred', 'reason': 'completed_seed_inspection_recovered'}
             return {'state': 'blocked', 'reason': 'mover_or_inspection'}
         cycle = sync_cycle(settings)
         if not cycle['active']:
@@ -53,7 +69,11 @@ def run(origin='manual'):
         units = [unit for unit in pilot.plan() if unit['bytes'] <= limit]
         if not units:
             return {'state': 'nothing_eligible', 'reason': 'no_bounded_complete_unit'}
-        prepared = pilot.prepare(units[0]['unit_digest'], service_settings=settings, origin=origin)
+        chosen = units[0]
+        if prior.get('reason') == 'automatically_verified_inspection_recovery':
+            remaining = set(prior['scope_paths']) - {row['source'] for row in prior['verified_files']}
+            chosen = next((unit for unit in units if set(unit['paths']) == remaining), chosen)
+        prepared = pilot.prepare(chosen['unit_digest'], service_settings=settings, origin=origin)
         # Record cooldown before taking native intent. The host then repeats all
         # guards under the normal mover/integrity/configuration locks.
         n.atomic_json(n.ATTEMPT, int(time.time()))

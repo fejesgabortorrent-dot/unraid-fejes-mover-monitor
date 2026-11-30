@@ -1,4 +1,5 @@
 import io
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -65,7 +66,7 @@ class CompletedSeedWorker(unittest.TestCase):
              patch.object(service.pilot, 'plan', return_value=units), \
              patch.object(service.pilot, 'prepare', return_value={'authorization': '/private/authorization.json'}) as prepare, \
              patch.object(service.pilot, 'run', return_value={'state': 'completed_seed_ready'}) as run, \
-             patch.object(service, 'open', return_value=io.StringIO(), create=True), \
+             patch.object(service, 'open', side_effect=lambda *args: io.StringIO(), create=True), \
              patch.object(service.fcntl, 'flock'):
             result = service.run()
         return result, collect, cooldown, environment, prepare, run
@@ -82,6 +83,29 @@ class CompletedSeedWorker(unittest.TestCase):
         for kwargs in ({'latch': True}, {'guard': 'wait'}, {'cycle': False}):
             result, collect, cooldown, environment, prepare, run = self.invoke({'completed_seed_mode': True}, **kwargs)
             for method in (collect, cooldown, prepare, run): method.assert_not_called()
+
+    def test_scheduled_worker_uses_original_evidence_and_defers_movement(self):
+        root = Path('/backup')
+        run_id = 'fejes-completed-seed-pilot-123'
+        values = {service.n.CONFIG: {'completed_seed_mode': True},
+                  service.n.LAST: {'state': 'inspection_required'},
+                  service.n.BASE / 'completed-seed-events.json': {'run_id': run_id}}
+        with patch.object(service.n, 'read_json', side_effect=lambda path, default: values[path]), \
+             patch.object(service.pilot, 'environment', return_value=root), \
+             patch.object(type(service.n.PID), 'exists', return_value=False), \
+             patch.object(service, 'open', side_effect=lambda *args: io.StringIO(), create=True), \
+             patch.object(service.fcntl, 'flock'), \
+             patch.object(service.recovery, 'run') as recover, \
+             patch.object(service.pilot, 'run') as move:
+            recover.side_effect = ValueError('Evidence mismatch')
+            self.assertEqual(service.run(origin='scheduled')['reason'],
+                             'completed_seed_recovery_unverified')
+            recover.side_effect = None
+            recover.return_value = {'recovered': True}
+            self.assertEqual(service.run(origin='scheduled')['reason'],
+                             'completed_seed_inspection_recovered')
+            recover.assert_called_with('recover_completed_seed', pilot_directory=root / run_id)
+            move.assert_not_called()
 
     def test_configured_batch_limit_does_not_split_an_oversized_unit(self):
         result, collect, cooldown, environment, prepare, run = self.invoke(
