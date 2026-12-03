@@ -21,7 +21,8 @@ import selective_mover as n
 from selective_preview import atomic_json, read_json
 from selection_policy import unit_groups, within
 from torrent_preflight import host_path
-from qbit_seed_transport import DockerQbitTransport
+from qbit_seed_transport import (BINHEX_CONTAINER, GLUETUN_CONTAINER,
+                                 DockerQbitTransport, run_local_qbit)
 from active_seed_host import run_owner_pilot
 
 RUNNING = {'uploading', 'stalledUP', 'queuedUP'}
@@ -60,7 +61,8 @@ def environment():
             raise ValueError('Disposable disks missing')
         root = Path('/mnt/disk1/fm-acceptance')
     elif host == 'FejesNAS':
-        if (n.PROFILE.pool, n.PROFILE.share, n.PROFILE.torrent_container) != ('cache', 'Filmek', 'binhex-qbittorrentvpn'):
+        if ((n.PROFILE.pool, n.PROFILE.share) != ('cache', 'Filmek')
+                or n.PROFILE.torrent_container not in (BINHEX_CONTAINER, GLUETUN_CONTAINER)):
             raise ValueError('Owner NAS profile mismatch')
         root = Path('/mnt/disk5/biztonsagi_mentesek')
     else:
@@ -79,7 +81,7 @@ def digest_paths(paths):
 def files_api(digest):
     # Hash comes from the authenticated full snapshot and is validated first.
     DockerQbitTransport._hash_args([digest])
-    result = subprocess.run(['docker', 'exec', n.PROFILE.torrent_container, 'curl',
+    result = run_local_qbit(['docker', 'exec', n.PROFILE.torrent_container, 'curl',
         '--fail', '--silent', '--show-error', '--max-time', '10',
         'http://127.0.0.1:8080/api/v2/torrents/files?hash=' + digest],
         capture_output=True, text=True, check=True, timeout=13)

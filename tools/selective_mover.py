@@ -303,7 +303,8 @@ def failure_code(error):
     if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
         command=error.cmd
         if (isinstance(command,(list,tuple)) and len(command)>=5 and
-                command[:4]==['docker','exec',PROFILE.torrent_container,'curl'] and
+                (command[:4]==['docker','exec',PROFILE.torrent_container,'curl'] or
+                 command[:5]==['docker','exec','-i',PROFILE.torrent_container,'curl']) and
                 command[-1]=='http://127.0.0.1:8080/api/v2/torrents/info'):
             return 'torrent_snapshot_unavailable'
     return 'required_state_unverified'

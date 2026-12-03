@@ -85,6 +85,15 @@ English interface crops captured on 2026-11-12. These are actual interface views
 
 ## Compatibility and limits
 
+### Optional qBittorrent behind Gluetun
+
+The default Binhex setup is unchanged. For regular qBittorrent sharing a Gluetun network namespace, use qBittorrent 5.2 or newer and explicitly select the container `qbittorrent-gluetun` in the Mover profile. The Web API must be reachable inside that container at `http://127.0.0.1:8080`.
+
+Generate a dedicated API key from the qBittorrent WebUI. As root, save only the key (optionally followed by a newline) to `/mnt/user/appdata/fejes-mover-monitor/qbit-api/qbittorrent-gluetun.key`, owned by root with mode `0600`. Use a regular file, not a symlink. Do not put the key into a plugin setting, command history, log, or support ticket. If the key is missing or authentication fails, torrent-aware movement is deferred.
+
+The plugin does not install or configure Gluetun or Proton VPN. The selected share must still be mapped correctly into qBittorrent, and the existing mover protection and recovery rules still apply. Verify the profile before enabling the automated mover schedule.
+
+
 Monitoring targets Unraid 7.x, minimum 7.0.0, one configured pool at a time. Unmounted pools remain unavailable.
 
 Selective movement is limited to the reviewed setup: a pool named `cache`, `Filmek` share configured cache-to-array, existing `Filmek_Mover_Threshold` User Scripts automation, `binhex-qbittorrentvpn`, and torrent paths through `/mnt/user`. Other configurations should use Observer until their setup is validated. Unraid 8 and a Docker edition are future work.

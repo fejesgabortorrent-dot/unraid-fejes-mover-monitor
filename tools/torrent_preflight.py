@@ -7,6 +7,9 @@ import posixpath
 import subprocess
 import sys
 
+from qbit_seed_transport import run_local_qbit
+from selective_profile import load_profile
+
 READY = 0
 DEFER = 10
 UNAVAILABLE = 20
@@ -74,7 +77,7 @@ def read_snapshot(container, timeout):
     inspect = subprocess.run(
         ["docker", "inspect", "--format", "{{json .Mounts}}", container],
         capture_output=True, text=True, check=True, timeout=timeout)
-    snapshot = subprocess.run(
+    snapshot = run_local_qbit(
         ["docker", "exec", container, "curl", "--fail", "--silent", "--show-error",
          "--connect-timeout", str(timeout), "--max-time", str(timeout),
          "http://127.0.0.1:8080/api/v2/torrents/info"],
@@ -84,16 +87,16 @@ def read_snapshot(container, timeout):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--container", default="binhex-qbittorrentvpn")
+    parser.add_argument("--container")
     parser.add_argument("--timeout", type=int, default=5)
     parser.add_argument("--json", action="store_true", help="Include private host paths in JSON")
     args = parser.parse_args(argv)
     if args.timeout < 1 or args.timeout > 30:
         parser.error("timeout must be between 1 and 30 seconds")
-    if not args.container or args.container.startswith("-"):
+    if args.container is not None and (not args.container or args.container.startswith("-")):
         parser.error("invalid container name")
     try:
-        torrents, mounts = read_snapshot(args.container, args.timeout)
+        torrents, mounts = read_snapshot(args.container or load_profile().torrent_container, args.timeout)
         result = assess(torrents, mounts)
     except (ValueError, TypeError, AttributeError, KeyError, OSError,
             subprocess.SubprocessError):
