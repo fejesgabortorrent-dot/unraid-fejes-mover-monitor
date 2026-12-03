@@ -19,6 +19,7 @@ import time
 from urllib.parse import quote
 import posixpath
 
+from qbit_seed_transport import run_local_qbit
 from selective_preview import atomic_json
 from torrent_preflight import host_path, SEED_STATES
 import selective_mover as mover
@@ -216,7 +217,7 @@ def current_torrent_evidence(rows):
         if not isinstance(save, str):
             raise ValueError('Torrent save path unavailable')
         url = 'http://127.0.0.1:8080/api/v2/torrents/files?hash=' + quote(h, safe='')
-        proc = subprocess.run(['docker','exec',mover.PROFILE.torrent_container,
+        proc = run_local_qbit(['docker','exec',mover.PROFILE.torrent_container,
                                'curl','--fail','--silent','--show-error',
                                '--connect-timeout','10','--max-time','15',url],
                               capture_output=True,text=True,timeout=22,check=True)

@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 from torrent_preflight import assess, read_snapshot
+from selective_profile import load_profile
 from wire_integrity_cron import atomic_write
 
 MOVER_PID = Path('/var/run/mover.pid')
@@ -74,7 +75,7 @@ def rewrite_launcher(source, remove=False):
 def check_environment():
     if not GUARD.is_file() or shutil.which('flock') is None or not os.path.ismount('/mnt/cache'):
         raise ValueError('Guard, lock utility or mounted cache unavailable')
-    torrents, mounts = read_snapshot('binhex-qbittorrentvpn', 5)
+    torrents, mounts = read_snapshot(load_profile().torrent_container, 5)
     result = assess(torrents, mounts)
     values = [t.get('amount_left') for t in torrents]
     if not all(type(n) is int and n >= 0 for n in values):
