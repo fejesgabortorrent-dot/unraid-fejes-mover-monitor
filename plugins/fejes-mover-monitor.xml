@@ -6,11 +6,12 @@
   <Support>https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/issues</Support>
   <Project>https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor</Project>
   <Icon>https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main/icon.svg</Icon>
+  <Screenshot>https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main/docs/images/store-en-gluetun-20261204.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main/docs/images/store-en-monitor-20261112.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main/docs/images/store-en-selective-20261112.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main/docs/images/store-en-settings-20261112.png</Screenshot>
   <Screenshot>https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main/docs/images/store-en-setup-20261112.png</Screenshot>
-  <Overview>Mover and cache monitoring for Unraid 7 in Hungarian, US English and German. View cache usage, run history, and verified file and byte totals. Monitoring is enabled by default. Optional completed-download movement uses configurable cache start and stop thresholds and checks torrent completeness, open files and maintenance activity before moving eligible groups to the array. Installing the plugin does not enable movement or create a schedule.</Overview>
+  <Overview>Gluetun with standalone qBittorrent is the recommended alternative to the older Binhex VPN setup. Fejes Mover Monitor 2026.12.03.1 adds an opt-in Gluetun profile for qBittorrent 5.2 or newer with authenticated local API access. Updating leaves existing Binhex setups unchanged and does not install or configure Gluetun. Monitor cache usage, run history, and verified file and byte counts on Unraid 7 in Hungarian, US English and German. Optional selective movement uses configurable cache start and stop thresholds and checks torrent completeness, open files and maintenance activity before moving eligible groups to the array. Installation does not enable automatic movement or create a schedule.</Overview>
   <Beta>false</Beta>
   <MinVer>7.0.0</MinVer>
   <Category>Tools:Utilities</Category>
