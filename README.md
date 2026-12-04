@@ -1,10 +1,10 @@
 # Fejes Mover Monitor
 
-**Release 2026.11.28.1 · Unraid 7.x · Magyar / English (US) / Deutsch**
+**Release 2026.12.03.1 · Unraid 7.x · Magyar / English (US) / Deutsch**
 
 Monitor cache capacity and optionally move completed downloads to the array, then resume seeding, in the documented reviewed setup. Completed-download mode uses configurable cache fill start/stop limits (default 75% / 65%).
 
-[Release](https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/releases/tag/v2026.11.28.1) · [Current acceptance and limits](docs/ACCEPTANCE-20261118.md) · [Movement guide](docs/SELECTIVE-MOVEMENT.md) · [Reboot recovery](docs/REBOOT-RECOVERY.md)
+[Release](https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/releases/tag/v2026.12.03.1) · [Current acceptance and limits](docs/ACCEPTANCE-20261118.md) · [Movement guide](docs/SELECTIVE-MOVEMENT.md) · [Reboot recovery](docs/REBOOT-RECOVERY.md)
 
 Version 18.1 adds persistent private run events, readable phase history in the
 movement page, terminal hangup protection, and explicit fully verified recovery
@@ -52,6 +52,9 @@ Observer ist der Standard und zeigt den Status an. Der optionale Advanced-Modus 
 
 ## Current gallery
 
+![Gluetun migration overview for Fejes Mover Monitor](docs/images/store-en-gluetun-20261204.png)
+
+
 English interface crops captured on 2026-11-12. These are actual interface views with point-in-time status and saved settings; values are examples, not recommended defaults or transfer-performance evidence. Private file lists and logs are excluded. The surrounding Unraid theme can differ.
 
 ### Mover activity and cache capacity
@@ -85,9 +88,9 @@ English interface crops captured on 2026-11-12. These are actual interface views
 
 ## Compatibility and limits
 
-### Optional qBittorrent behind Gluetun
+### Moving from Binhex VPN to Gluetun
 
-The default Binhex setup is unchanged. For regular qBittorrent sharing a Gluetun network namespace, use qBittorrent 5.2 or newer and explicitly select the container `qbittorrent-gluetun` in the Mover profile. The Web API must be reachable inside that container at `http://127.0.0.1:8080`.
+For new qBittorrent VPN setups, Gluetun with standalone qBittorrent is the recommended alternative to the older Binhex VPN setup. The Gluetun profile is opt-in; upgrading does not switch existing Binhex installations. For qBittorrent sharing a Gluetun network namespace, use qBittorrent 5.2 or newer and explicitly select the container `qbittorrent-gluetun` in the Mover profile. The Web API must be reachable inside that container at `http://127.0.0.1:8080`.
 
 Generate a dedicated API key from the qBittorrent WebUI. As root, save only the key (optionally followed by a newline) to `/mnt/user/appdata/fejes-mover-monitor/qbit-api/qbittorrent-gluetun.key`, owned by root with mode `0600`. Use a regular file, not a symlink. Do not put the key into a plugin setting, command history, log, or support ticket. If the key is missing or authentication fails, torrent-aware movement is deferred.
 
@@ -113,10 +116,10 @@ This does not certify public tracker credit, production VPN behavior, physical p
 Read the [movement guide](docs/SELECTIVE-MOVEMENT.md) and retain a backup. Find **Fejes Mover Monitor** in Community Applications, or use **Plugins → Install Plugin**:
 
 ```
-https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/v2026.11.28.1/fejes.mover.monitor.plg
+https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/v2026.12.03.1/fejes.mover.monitor.plg
 ```
 
-See [release assets](https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/releases/tag/v2026.11.28.1) for the manifest, source ZIP and SHA-256 checksum files.
+See [release assets](https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/releases/tag/v2026.12.03.1) for the manifest, source ZIP and SHA-256 checksum files.
 
 Open **Tools → Mover figyelő** or the dashboard card. The self-contained manifest supplies the runtime. Start in Observer mode and review the compatibility limits before Advanced mode.
 
