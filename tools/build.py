@@ -159,7 +159,7 @@ dst=/usr/local/emhttp/plugins/fejes.mover.monitor
 test -f /etc/unraid-version && test -d /usr/local/emhttp && test -d /boot/config || {{ echo 'Requires Unraid 7.x WebGUI and boot configuration.' >&2; exit 1; }}
 php -r '$v=parse_ini_file("/etc/unraid-version")["version"]??""; exit(PHP_VERSION_ID>=80000 && function_exists("ctype_digit") && preg_match("/^7[.]/",$v)?0:1);' || {{ echo 'Unsupported Unraid/PHP version (requires Unraid 7.x, PHP 8+ and ctype).' >&2; exit 1; }}
 tools=/boot/config/plugins/fejes.mover.monitor/tools
-command -v python3 >/dev/null || exit 1
+command -v python3 >/dev/null || {{ echo 'Requires python3, which stock Unraid does not include. Install a plugin that provides python3, then install this plugin again.' >&2; exit 1; }}
 for name in {' '.join(f.name for f in helpers)}; do
   python3 -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' "$src/$name"
 done
@@ -195,7 +195,11 @@ set -euo pipefail
 dst=/usr/local/emhttp/plugins/fejes.mover.monitor
 # Disable this plugin's own cron entry before removing its runtime.
 if command -v update_cron >/dev/null; then
-  python3 /boot/config/plugins/fejes.mover.monitor/tools/managed_schedule.py remove-cron
+  if command -v python3 >/dev/null; then
+    python3 /boot/config/plugins/fejes.mover.monitor/tools/managed_schedule.py remove-cron
+  else
+    printf '%s\\n' 'WARNING: python3 is missing, so the managed schedule entry was left in place; it calls /usr/bin/python3 and cannot run without it.' >&2
+  fi
 fi
 # Keep shared helpers and external schedule wiring intact.
 # Remove only runtime files owned by this plugin. Preserve settings and backups.
