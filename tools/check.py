@@ -1,6 +1,7 @@
 """Validate the package and exercise its scripts in a temporary filesystem."""
 from pathlib import Path
 import hashlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -47,7 +48,7 @@ with tempfile.TemporaryDirectory(prefix='fejes-mover-check-') as directory:
     (sandbox/'unraid-version').write_text('version="7.3.3"\n')
     (sandbox/'emhttp').mkdir()
     (sandbox/'boot-config').mkdir()
-    def script(method):
+    def script(method, path=None):
         node = next(n for n in nodes if n.attrib.get('Run') == '/bin/bash' and n.attrib.get('Method', '') == method)
         text = node.findtext('INLINE')
         text = text.replace('/tmp/fejes-mover-monitor-' + plugin.attrib['version'], sandbox.as_posix())
@@ -57,7 +58,8 @@ with tempfile.TemporaryDirectory(prefix='fejes-mover-check-') as directory:
         text = text.replace('/usr/local/emhttp', (sandbox/'emhttp').as_posix())
         text = text.replace('/boot/config', (sandbox/'boot-config').as_posix())
         subprocess.run(['bash', '-n'], input=text, text=True, check=True)
-        return subprocess.run(['bash'], input=text, text=True, capture_output=True)
+        env = None if path is None else dict(os.environ, PATH=path)
+        return subprocess.run([shutil.which('bash')], input=text, text=True, capture_output=True, env=env)
     (sandbox/'unraid-version').write_text('version="6.12.0"\n')
     assert script('').returncode != 0 and not destination.exists(), 'Unsupported OS must fail before install'
     (sandbox/'unraid-version').write_text('version="7.3.3"\n')
@@ -82,6 +84,21 @@ with tempfile.TemporaryDirectory(prefix='fejes-mover-check-') as directory:
     assert script('').returncode!=0, 'Invalid helper must fail before activation'
     assert helper_bytes=={p.name:p.read_bytes() for p in helper_destination.iterdir()}
     helper.write_bytes(good_helper)
+    # A server without python3: install must say why and change nothing; remove must still remove.
+    no_python = sandbox / 'no-python-bin'
+    no_python.mkdir()
+    for tool in ('php', 'rm', 'rmdir'):
+        (no_python / tool).symlink_to(shutil.which(tool))
+    (no_python / 'update_cron').write_text('#!/bin/sh\nexit 0\n')
+    (no_python / 'update_cron').chmod(0o755)
+    result = script('', no_python.as_posix())
+    assert result.returncode != 0 and 'python3' in result.stderr, 'Missing python3 must fail with a message'
+    assert installed == {p.name: p.read_bytes() for p in destination.iterdir()}, 'Missing python3 changed installation'
+    assert helper_bytes == {p.name: p.read_bytes() for p in helper_destination.iterdir()}, 'Missing python3 changed helpers'
+    result = script('remove', no_python.as_posix())
+    assert result.returncode == 0 and 'python3' in result.stderr, 'Remove without python3 must finish and warn'
+    assert not destination.exists() or not any(destination.iterdir()), 'Remove without python3 left runtime pages'
+    assert script('').returncode == 0, 'Reinstall after remove failed'
     page = sandbox / 'FejesMover.page'
     page.write_text('<?php function broken( {')
     assert script('').returncode != 0, 'Invalid PHP must be rejected'
