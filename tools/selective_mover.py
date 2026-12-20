@@ -168,6 +168,24 @@ def finish_current_cache_unit(prior, own_coordination, state, detail):
             and detail.get('stop_reached') is True)
 
 
+def integrity_event_source_matches(argv, disk, pipe, watch_list):
+    if not argv or os.path.basename(argv[0]) != b'inotifywait' or os.fsencode(pipe) not in argv:
+        return False
+
+    disk_arg = os.fsencode(disk)
+    if disk_arg in argv:
+        return True
+
+    watch_arg = os.fsencode(watch_list)
+    if not any(option == b'--fromfile' and value == watch_arg
+               for option, value in zip(argv, argv[1:])):
+        return False
+    if not stat.S_ISREG(watch_list.lstat().st_mode):
+        return False
+    return any(line in (disk_arg, disk_arg + b'/')
+               for line in watch_list.read_bytes().splitlines())
+
+
 def guards(owned=False):
     prior=read_json(LAST,{})
     own_coordination = (owned and PID.is_file() and PID.read_text() == str(os.getpid())
@@ -205,10 +223,10 @@ def guards(owned=False):
         last=ATTEMPT.read_text().strip()
         if not last.isdigit() or int(last)>time.time(): raise ValueError('Invalid selective timestamp')
         if time.time()-int(last)<wait_seconds: result['cooldown']='wait'
-    scrub=subprocess.check_output(['btrfs','scrub','status',str(POOL_ROOT)],text=True,timeout=10)
+    scrub=subprocess.check_output(['/sbin/btrfs','scrub','status',str(POOL_ROOT)],text=True,timeout=10)
     if not re.search(r'^Status:\s+finished$',scrub,re.M) or 'no errors found' not in scrub:
         raise ValueError('Cache scrub active or unhealthy')
-    stats=subprocess.check_output(['btrfs','device','stats',str(POOL_ROOT)],text=True,timeout=10)
+    stats=subprocess.check_output(['/sbin/btrfs','device','stats',str(POOL_ROOT)],text=True,timeout=10)
     if not stats.strip() or any(not line.split()[-1].isdigit() or int(line.split()[-1]) for line in stats.splitlines()):
         raise ValueError('Cache device errors or unavailable')
     args=[]; integrity_scanning=False
@@ -225,7 +243,8 @@ def guards(owned=False):
         if not stat.S_ISFIFO(pipe.lstat().st_mode): raise ValueError('Integrity event pipe missing')
         if not any(watcher in a and disk.name.encode() in a for a in args):
             raise ValueError('Integrity listener missing')
-        if not any(a and a[0].endswith(b'inotifywait') and str(pipe).encode() in a and str(disk).encode() in a for a in args):
+        watch_list = Path('/var/run/hash.watch.' + disk.name)
+        if not any(integrity_event_source_matches(argv, disk, pipe, watch_list) for argv in args):
             raise ValueError('Integrity event source missing')
     wired=report.get('integrity_config')=='wired' and report.get('integrity_active')=='wired'
     result.update(integrity=('wait' if integrity_scanning else 'pass') if wired else 'unknown',mount='pass',namespace='pass',open_files='pass')
