@@ -223,10 +223,10 @@ def guards(owned=False):
         last=ATTEMPT.read_text().strip()
         if not last.isdigit() or int(last)>time.time(): raise ValueError('Invalid selective timestamp')
         if time.time()-int(last)<wait_seconds: result['cooldown']='wait'
-    scrub=subprocess.check_output(['btrfs','scrub','status',str(POOL_ROOT)],text=True,timeout=10)
+    scrub=subprocess.check_output(['/sbin/btrfs','scrub','status',str(POOL_ROOT)],text=True,timeout=10)
     if not re.search(r'^Status:\s+finished$',scrub,re.M) or 'no errors found' not in scrub:
         raise ValueError('Cache scrub active or unhealthy')
-    stats=subprocess.check_output(['btrfs','device','stats',str(POOL_ROOT)],text=True,timeout=10)
+    stats=subprocess.check_output(['/sbin/btrfs','device','stats',str(POOL_ROOT)],text=True,timeout=10)
     if not stats.strip() or any(not line.split()[-1].isdigit() or int(line.split()[-1]) for line in stats.splitlines()):
         raise ValueError('Cache device errors or unavailable')
     args=[]; integrity_scanning=False
