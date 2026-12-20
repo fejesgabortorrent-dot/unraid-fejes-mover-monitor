@@ -168,6 +168,24 @@ def finish_current_cache_unit(prior, own_coordination, state, detail):
             and detail.get('stop_reached') is True)
 
 
+def integrity_event_source_matches(argv, disk, pipe, watch_list):
+    if not argv or os.path.basename(argv[0]) != b'inotifywait' or os.fsencode(pipe) not in argv:
+        return False
+
+    disk_arg = os.fsencode(disk)
+    if disk_arg in argv:
+        return True
+
+    watch_arg = os.fsencode(watch_list)
+    if not any(option == b'--fromfile' and value == watch_arg
+               for option, value in zip(argv, argv[1:])):
+        return False
+    if not stat.S_ISREG(watch_list.lstat().st_mode):
+        return False
+    return any(line in (disk_arg, disk_arg + b'/')
+               for line in watch_list.read_bytes().splitlines())
+
+
 def guards(owned=False):
     prior=read_json(LAST,{})
     own_coordination = (owned and PID.is_file() and PID.read_text() == str(os.getpid())
@@ -225,7 +243,8 @@ def guards(owned=False):
         if not stat.S_ISFIFO(pipe.lstat().st_mode): raise ValueError('Integrity event pipe missing')
         if not any(watcher in a and disk.name.encode() in a for a in args):
             raise ValueError('Integrity listener missing')
-        if not any(a and a[0].endswith(b'inotifywait') and str(pipe).encode() in a and str(disk).encode() in a for a in args):
+        watch_list = Path('/var/run/hash.watch.' + disk.name)
+        if not any(integrity_event_source_matches(argv, disk, pipe, watch_list) for argv in args):
             raise ValueError('Integrity event source missing')
     wired=report.get('integrity_config')=='wired' and report.get('integrity_active')=='wired'
     result.update(integrity=('wait' if integrity_scanning else 'pass') if wired else 'unknown',mount='pass',namespace='pass',open_files='pass')
