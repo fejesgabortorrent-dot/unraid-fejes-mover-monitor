@@ -362,6 +362,22 @@ def trace_launch(origin):
         pass
 
 
+def trace_result(result):
+    fields = {}
+    for key in ('state', 'decision', 'reason', 'error_code', 'blocked_disk'):
+        value = result.get(key)
+        if isinstance(value, str) and re.fullmatch(r'[a-z0-9_]{1,80}', value):
+            fields[key] = value
+    for key in ('moved_files', 'moved_bytes'):
+        value = result.get(key)
+        if type(value) is int and value >= 0:
+            fields[key] = value
+    try:
+        log(f'finish pid={os.getpid()} {json.dumps(fields, sort_keys=True)}')
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def failure_code(error):
     """Expose a bounded failure category, never command arguments or private paths."""
     if isinstance(error, IntegrityWatcherUnavailable): return error.code
@@ -786,6 +802,7 @@ def main():
             signal.signal(signal.SIGHUP, signal.SIG_IGN)
             trace_launch(args.origin)
             output=run_configured()
+            trace_result(output)
         elif args.action=='status': output=read_json(LAST,{'state':'not_run'})
         else:
             with open('/var/run/fejes-selective-inventory.lock','a') as lock:
@@ -794,8 +811,11 @@ def main():
         print(json.dumps(output,allow_nan=False))
         return 20 if output.get('state')=='error' else 0
     except ERRORS as error:
-        print(json.dumps({'execution_allowed':False,'decision':'unknown','error':'Required state could not be verified',
-                          **failure_fields(error)}))
+        output = {'execution_allowed': False, 'decision': 'unknown',
+                  'error': 'Required state could not be verified', **failure_fields(error)}
+        if args.action == 'run':
+            trace_result(output)
+        print(json.dumps(output))
         return 20
 
 
