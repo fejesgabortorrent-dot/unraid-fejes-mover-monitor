@@ -51,6 +51,17 @@ def event(directory, name, **fields):
     origin = row.get('origin') if not history else previous.get('origin')
     atomic_json(summary, {'version':1, 'run_id':directory.name, 'origin':origin,
                           'events':(history + [row])[-40:]})
+    # The existing private evidence remains authoritative. Syslog gets only
+    # bounded stage labels and counts for correlation with the launch PID.
+    if re.fullmatch(r'fejes-completed-seed-pilot-[0-9]+', directory.name):
+        public = {key: value for key, value in fields.items()
+                  if type(value) in (int, bool) or re.fullmatch(r'[A-Za-z0-9_-]{1,80}', value)}
+        try:
+            n.log(f'completed_seed run_id={directory.name} pid={row["pid"]} event={name} '
+                  f'{json.dumps(public, sort_keys=True)}')
+        except (OSError, subprocess.SubprocessError):
+            pass
+
 
 
 def environment():
