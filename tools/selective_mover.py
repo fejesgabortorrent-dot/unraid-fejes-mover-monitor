@@ -49,6 +49,15 @@ class IntegrityHashingActive(ValueError):
     """Known maintenance blocker; never bypass an active integrity scan."""
 
 
+class IntegrityWatcherUnavailable(ValueError):
+    """Report a specific watcher failure without exposing filesystem paths."""
+
+    def __init__(self, code, disk):
+        self.code = code
+        self.disk = disk if re.fullmatch(r'disk[0-9]+', disk) else None
+        super().__init__(f'{self.disk or "array disk"}: {code}')
+
+
 class InspectionRequired(ValueError):
     """An existing inspection latch is not an API outage or a new move."""
 
@@ -243,11 +252,16 @@ def guards(owned=False):
     watcher=b'/usr/local/emhttp/plugins/dynamix.file.integrity/scripts/watcher'
     for disk in disks:
         pipe=Path('/var/run/hash.pipe.'+disk.name)
-        if not stat.S_ISFIFO(pipe.lstat().st_mode): raise ValueError('Integrity event pipe missing')
+        try:
+            pipe_mode = pipe.lstat().st_mode
+        except OSError as error:
+            raise IntegrityWatcherUnavailable('integrity_event_pipe_unavailable', disk.name) from error
+        if not stat.S_ISFIFO(pipe_mode):
+            raise IntegrityWatcherUnavailable('integrity_event_pipe_invalid', disk.name)
         if not any(watcher in a and disk.name.encode() in a for a in args):
-            raise ValueError('Integrity listener missing')
+            raise IntegrityWatcherUnavailable('integrity_listener_missing', disk.name)
         if not any(integrity_event_source(a, disk, pipe) for a in args):
-            raise ValueError('Integrity event source missing')
+            raise IntegrityWatcherUnavailable('integrity_event_source_missing', disk.name)
     wired=report.get('integrity_config')=='wired' and report.get('integrity_active')=='wired'
     result.update(integrity=('wait' if integrity_scanning else 'pass') if wired else 'unknown',mount='pass',namespace='pass',open_files='pass')
     return result
@@ -319,6 +333,7 @@ def log(message):
 
 def failure_code(error):
     """Expose a bounded failure category, never command arguments or private paths."""
+    if isinstance(error, IntegrityWatcherUnavailable): return error.code
     if isinstance(error, IntegrityHashingActive): return 'integrity_hashing_active'
     if isinstance(error, InspectionRequired): return 'inspection_required'
     if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
@@ -329,6 +344,13 @@ def failure_code(error):
                 command[-1]=='http://127.0.0.1:8080/api/v2/torrents/info'):
             return 'torrent_snapshot_unavailable'
     return 'required_state_unverified'
+
+
+def failure_fields(error):
+    fields = {'error_code': failure_code(error)}
+    if isinstance(error, IntegrityWatcherUnavailable) and error.disk:
+        fields['blocked_disk'] = error.disk
+    return fields
 
 
 def record_failure(report, active_key=None):
@@ -675,7 +697,7 @@ def run():
         report['error']='File operation unavailable; inspect before another run.'
         report['requires_inspection']=bool(report['requires_inspection'] or report.get('active_file_started') or report['moved_files'])
     except ERRORS as error:
-        report['error_code']=failure_code(error)
+        report.update(failure_fields(error))
         if not isinstance(error,InspectionRequired):record_failure(report, locals().get('key'))
         report['state']='error';report['error']='Required state changed or could not be verified. No further files will be started; inspect selective-error.log in the private plugin configuration directory.'
         report['requires_inspection']=bool(report['requires_inspection'] or report.get('active_file_started') or report['moved_files'])
@@ -740,7 +762,7 @@ def main():
         return 20 if output.get('state')=='error' else 0
     except ERRORS as error:
         print(json.dumps({'execution_allowed':False,'decision':'unknown','error':'Required state could not be verified',
-                          'error_code':failure_code(error)}))
+                          **failure_fields(error)}))
         return 20
 
 
