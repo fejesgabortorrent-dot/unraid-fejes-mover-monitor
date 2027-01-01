@@ -331,6 +331,37 @@ def log(message):
     subprocess.run(['logger','-t','mover','Fejes selective: '+message],check=True,timeout=5)
 
 
+def trace_launch(origin):
+    """Record the launcher before any movement checks run."""
+    sources = {
+        b'/tmp/user.scripts/tmpScripts/Filmek_Mover_Threshold/script': 'filmek_threshold',
+        b'/boot/config/plugins/user.scripts/scripts/Filmek_Mover_Threshold/script': 'filmek_threshold',
+    }
+    source = origin
+    parent = os.getppid()
+    pid = parent
+    try:
+        for _ in range(8 if origin == 'unknown' else 0):
+            if pid <= 1:
+                break
+            proc = Path('/proc') / str(pid)
+            args = (proc / 'cmdline').read_bytes().split(b'\0')
+            if any(arg in sources for arg in args):
+                source = 'filmek_threshold'
+                break
+            if (proc / 'comm').read_text().strip() in {'cron', 'crond'}:
+                source = 'cron'
+                break
+            # comm can contain spaces and parentheses, so split after its final ')'.
+            pid = int((proc / 'stat').read_text().rsplit(')', 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        log(f'launch source={source} pid={os.getpid()} parent_pid={parent}')
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def failure_code(error):
     """Expose a bounded failure category, never command arguments or private paths."""
     if isinstance(error, IntegrityWatcherUnavailable): return error.code
@@ -738,12 +769,13 @@ def run_configured(origin='manual'):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['preview','observe','start','run','status'])
+    parser.add_argument('--origin', choices=['unknown', 'manual', 'filmek_threshold'], default='unknown')
     args=parser.parse_args()
     try:
         if args.action=='start':
             fd=os.open('/var/log/fejes-mover-selective.log',os.O_WRONLY|os.O_CREAT|os.O_APPEND|os.O_NOFOLLOW,0o600)
             with os.fdopen(fd,'a') as logfile:
-                child=subprocess.Popen([os.sys.executable,str(Path(__file__).resolve()),'run'],
+                child=subprocess.Popen([os.sys.executable,str(Path(__file__).resolve()),'run','--origin','manual'],
                     stdin=subprocess.DEVNULL,stdout=logfile,stderr=subprocess.STDOUT,
                     start_new_session=True,close_fds=True)
             output={'state':'requested','pid':child.pid,'message':'The worker will recheck every guard before movement.'}
@@ -752,6 +784,7 @@ def main():
             # The supported UI start already launches a detached session.
             import signal
             signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            trace_launch(args.origin)
             output=run_configured()
         elif args.action=='status': output=read_json(LAST,{'state':'not_run'})
         else:
