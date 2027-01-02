@@ -56,8 +56,11 @@ class ManagedSchedule(unittest.TestCase):
             self.assertEqual(scheduler.tick()['state'],'deferred');run.assert_not_called()
     def test_enabled_tick_uses_existing_guarded_executor(self):
         self.path.touch()
-        with patch.object(scheduler,'load',return_value=self.data),patch.object(scheduler,'RUNTIME',self.path),patch('selective_mover.run_configured',return_value={'state':'deferred','blockers':['parity']}) as run:
+        with patch.object(scheduler,'load',return_value=self.data),patch.object(scheduler,'RUNTIME',self.path),patch('selective_mover.run_configured',return_value={'state':'deferred','blockers':['parity']}) as run,patch('selective_mover.log') as log:
             self.assertEqual(scheduler.tick()['blockers'],['parity']);run.assert_called_once_with(origin='scheduled')
+            messages = [call.args[0] for call in log.call_args_list]
+            self.assertTrue(messages[0].startswith('launch source=managed_schedule '))
+            self.assertTrue(messages[1].startswith('finish pid='))
 
 class ScheduleLifecycle(ManagedSchedule):
     def configure_here(self, fail=False):
