@@ -5,7 +5,7 @@ from localize import compile_page
 ROOT=Path(__file__).resolve().parents[1]
 BASE='https://raw.githubusercontent.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor/main'
 PROJECT='https://github.com/fejesgabortorrent-dot/unraid-fejes-mover-monitor'
-version='2026.12.03.1'
+version='2027.01.02.1'
 files=sorted([*(ROOT/'src').glob('*.page'),*(ROOT/'src').glob('*.php')])
 helpers=[ROOT/'tools'/name for name in ('cache_hysteresis.py','torrent_preflight.py','torrent_capacity_guard.py','qbit_capacity_adapter.py','integrity_preflight.py','wire_integrity_cron.py','fejes_service.py','wire_mover_gate.py','selection_policy.py','selective_profile.py','selective_preview.py','selective_mover.py','wire_selective.py','managed_schedule.py','selective_recovery.py','active_seed_policy.py','active_seed_runner.py','active_seed_native.py','active_seed_host.py','seed_coordination.py','qbit_seed_transport.py','completed_seed_pilot.py','completed_seed_service.py','statistics_history.py')]
 
@@ -14,6 +14,11 @@ def cdata(s):
 parts=[f'''<?xml version="1.0" encoding="UTF-8"?>
 <PLUGIN name="fejes.mover.monitor" author="FejesNAS" version="{version}" launch="Tools/FejesMover" min="7.0.0" icon="fa-exchange" pluginURL="{BASE}/fejes.mover.monitor.plg" support="{PROJECT}/issues">
 <CHANGES>
+### 2027.01.02.1 (scheduled movement and diagnostics)
+- Recognize Dynamix File Integrity watch lists and report the affected disk when a watcher is unavailable.
+- Defer safely when another completed-torrent worker already owns the movement lock.
+- Trace scheduled runs, verified movement, and seed readiness in the system log.
+
 ### 2026.12.03.1 (optional Gluetun compatibility)
 - Support authenticated local qBittorrent access for the opt-in Gluetun profile.
 - Keep existing Binhex behavior and safety guards unchanged by default.
