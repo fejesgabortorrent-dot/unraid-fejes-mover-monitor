@@ -49,6 +49,15 @@ class IntegrityHashingActive(ValueError):
     """Known maintenance blocker; never bypass an active integrity scan."""
 
 
+class IntegrityWatcherUnavailable(ValueError):
+    """Report a specific watcher failure without exposing filesystem paths."""
+
+    def __init__(self, code, disk):
+        self.code = code
+        self.disk = disk if re.fullmatch(r'disk[0-9]+', disk) else None
+        super().__init__(f'{self.disk or "array disk"}: {code}')
+
+
 class InspectionRequired(ValueError):
     """An existing inspection latch is not an API outage or a new move."""
 
@@ -168,6 +177,27 @@ def finish_current_cache_unit(prior, own_coordination, state, detail):
             and detail.get('stop_reached') is True)
 
 
+def integrity_event_source(args, disk, pipe):
+    if (not args or Path(os.fsdecode(args[0])).name != 'inotifywait'
+            or os.fsencode(pipe) not in args):
+        return False
+    root = os.fsencode(disk)
+    if root in args:
+        return True
+    watch_list = pipe.with_name('hash.watch.' + disk.name)
+    if b'--fromfile' not in args:
+        return False
+    index = args.index(b'--fromfile') + 1
+    if args[index:index + 1] != [os.fsencode(watch_list)]:
+        return False
+    try:
+        if not stat.S_ISREG(watch_list.lstat().st_mode):
+            return False
+        return root in watch_list.read_bytes().splitlines()
+    except OSError:
+        return False
+
+
 def guards(owned=False):
     prior=read_json(LAST,{})
     own_coordination = (owned and PID.is_file() and PID.read_text() == str(os.getpid())
@@ -222,11 +252,16 @@ def guards(owned=False):
     watcher=b'/usr/local/emhttp/plugins/dynamix.file.integrity/scripts/watcher'
     for disk in disks:
         pipe=Path('/var/run/hash.pipe.'+disk.name)
-        if not stat.S_ISFIFO(pipe.lstat().st_mode): raise ValueError('Integrity event pipe missing')
+        try:
+            pipe_mode = pipe.lstat().st_mode
+        except OSError as error:
+            raise IntegrityWatcherUnavailable('integrity_event_pipe_unavailable', disk.name) from error
+        if not stat.S_ISFIFO(pipe_mode):
+            raise IntegrityWatcherUnavailable('integrity_event_pipe_invalid', disk.name)
         if not any(watcher in a and disk.name.encode() in a for a in args):
-            raise ValueError('Integrity listener missing')
-        if not any(a and a[0].endswith(b'inotifywait') and str(pipe).encode() in a and str(disk).encode() in a for a in args):
-            raise ValueError('Integrity event source missing')
+            raise IntegrityWatcherUnavailable('integrity_listener_missing', disk.name)
+        if not any(integrity_event_source(a, disk, pipe) for a in args):
+            raise IntegrityWatcherUnavailable('integrity_event_source_missing', disk.name)
     wired=report.get('integrity_config')=='wired' and report.get('integrity_active')=='wired'
     result.update(integrity=('wait' if integrity_scanning else 'pass') if wired else 'unknown',mount='pass',namespace='pass',open_files='pass')
     return result
@@ -296,8 +331,56 @@ def log(message):
     subprocess.run(['logger','-t','mover','Fejes selective: '+message],check=True,timeout=5)
 
 
+def trace_launch(origin):
+    """Record the launcher before any movement checks run."""
+    sources = {
+        b'/tmp/user.scripts/tmpScripts/Filmek_Mover_Threshold/script': 'filmek_threshold',
+        b'/boot/config/plugins/user.scripts/scripts/Filmek_Mover_Threshold/script': 'filmek_threshold',
+    }
+    source = origin
+    parent = os.getppid()
+    pid = parent
+    try:
+        for _ in range(8 if origin == 'unknown' else 0):
+            if pid <= 1:
+                break
+            proc = Path('/proc') / str(pid)
+            args = (proc / 'cmdline').read_bytes().split(b'\0')
+            if any(arg in sources for arg in args):
+                source = 'filmek_threshold'
+                break
+            if (proc / 'comm').read_text().strip() in {'cron', 'crond'}:
+                source = 'cron'
+                break
+            # comm can contain spaces and parentheses, so split after its final ')'.
+            pid = int((proc / 'stat').read_text().rsplit(')', 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        log(f'launch source={source} pid={os.getpid()} parent_pid={parent}')
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def trace_result(result):
+    fields = {}
+    for key in ('state', 'decision', 'reason', 'error_code', 'blocked_disk'):
+        value = result.get(key)
+        if isinstance(value, str) and re.fullmatch(r'[a-z0-9_]{1,80}', value):
+            fields[key] = value
+    for key in ('moved_files', 'moved_bytes'):
+        value = result.get(key)
+        if type(value) is int and value >= 0:
+            fields[key] = value
+    try:
+        log(f'finish pid={os.getpid()} {json.dumps(fields, sort_keys=True)}')
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def failure_code(error):
     """Expose a bounded failure category, never command arguments or private paths."""
+    if isinstance(error, IntegrityWatcherUnavailable): return error.code
     if isinstance(error, IntegrityHashingActive): return 'integrity_hashing_active'
     if isinstance(error, InspectionRequired): return 'inspection_required'
     if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
@@ -308,6 +391,13 @@ def failure_code(error):
                 command[-1]=='http://127.0.0.1:8080/api/v2/torrents/info'):
             return 'torrent_snapshot_unavailable'
     return 'required_state_unverified'
+
+
+def failure_fields(error):
+    fields = {'error_code': failure_code(error)}
+    if isinstance(error, IntegrityWatcherUnavailable) and error.disk:
+        fields['blocked_disk'] = error.disk
+    return fields
 
 
 def record_failure(report, active_key=None):
@@ -654,7 +744,7 @@ def run():
         report['error']='File operation unavailable; inspect before another run.'
         report['requires_inspection']=bool(report['requires_inspection'] or report.get('active_file_started') or report['moved_files'])
     except ERRORS as error:
-        report['error_code']=failure_code(error)
+        report.update(failure_fields(error))
         if not isinstance(error,InspectionRequired):record_failure(report, locals().get('key'))
         report['state']='error';report['error']='Required state changed or could not be verified. No further files will be started; inspect selective-error.log in the private plugin configuration directory.'
         report['requires_inspection']=bool(report['requires_inspection'] or report.get('active_file_started') or report['moved_files'])
@@ -695,12 +785,13 @@ def run_configured(origin='manual'):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['preview','observe','start','run','status'])
+    parser.add_argument('--origin', choices=['unknown', 'manual', 'filmek_threshold'], default='unknown')
     args=parser.parse_args()
     try:
         if args.action=='start':
             fd=os.open('/var/log/fejes-mover-selective.log',os.O_WRONLY|os.O_CREAT|os.O_APPEND|os.O_NOFOLLOW,0o600)
             with os.fdopen(fd,'a') as logfile:
-                child=subprocess.Popen([os.sys.executable,str(Path(__file__).resolve()),'run'],
+                child=subprocess.Popen([os.sys.executable,str(Path(__file__).resolve()),'run','--origin','manual'],
                     stdin=subprocess.DEVNULL,stdout=logfile,stderr=subprocess.STDOUT,
                     start_new_session=True,close_fds=True)
             output={'state':'requested','pid':child.pid,'message':'The worker will recheck every guard before movement.'}
@@ -709,7 +800,9 @@ def main():
             # The supported UI start already launches a detached session.
             import signal
             signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            trace_launch(args.origin)
             output=run_configured()
+            trace_result(output)
         elif args.action=='status': output=read_json(LAST,{'state':'not_run'})
         else:
             with open('/var/run/fejes-selective-inventory.lock','a') as lock:
@@ -718,8 +811,11 @@ def main():
         print(json.dumps(output,allow_nan=False))
         return 20 if output.get('state')=='error' else 0
     except ERRORS as error:
-        print(json.dumps({'execution_allowed':False,'decision':'unknown','error':'Required state could not be verified',
-                          'error_code':failure_code(error)}))
+        output = {'execution_allowed': False, 'decision': 'unknown',
+                  'error': 'Required state could not be verified', **failure_fields(error)}
+        if args.action == 'run':
+            trace_result(output)
+        print(json.dumps(output))
         return 20
 
 

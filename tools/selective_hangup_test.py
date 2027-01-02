@@ -19,6 +19,7 @@ def work():
     os.kill(os.getpid(),signal.SIGHUP)
     return {'state':'completed','hangup_survived':True}
 n.run_configured=work
+n.log=lambda message: print(message, file=sys.stderr)
 sys.argv=['selective_mover.py','run']
 raise SystemExit(n.main())
 '''
@@ -27,3 +28,5 @@ raise SystemExit(n.main())
             timeout=10,env=dict(os.environ,PYTHONDONTWRITEBYTECODE='1'))
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertIn('"hangup_survived": true',result.stdout)
+        self.assertIn('launch source=', result.stderr)
+        self.assertIn('finish pid=', result.stderr)
