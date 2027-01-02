@@ -213,7 +213,29 @@ printf '%s\\n' 'Fejes Mover Monitor removed; local configuration and backups pre
 parts.append('<FILE Run="/bin/bash" Method="remove"><INLINE>'+cdata(remove)+'</INLINE></FILE>')
 parts.append('</PLUGIN>\n')
 manifest='\n'.join(parts)
-ET.fromstring(manifest)
+plugin = ET.fromstring(manifest)
+headings = plugin.findtext('CHANGES', '').strip().split('\n### ', 1)
+heading, _, notes = headings[0].partition('\n')
+changes = [line[2:].strip() for line in notes.splitlines() if line.startswith('- ')]
+if heading.partition(' ')[2].split(maxsplit=1)[:1] != [version] or not changes:
+    raise SystemExit(f'Add the {version} release notes as the first manifest changelog entry')
+
+catalog = ROOT / 'plugins/fejes-mover-monitor.xml'
+catalog_tree = ET.parse(catalog)
+overview = catalog_tree.getroot().find('Overview')
+if overview is None:
+    raise SystemExit('Community Applications metadata requires an Overview element')
+overview.text = (
+    f'Fejes Mover Monitor {version}. ' + ' '.join(changes) + ' '
+    'Monitor cache usage, run history, and verified transfers on Unraid 7 in Hungarian, '
+    'US English, and German. Optional selective movement uses configurable cache start '
+    'and stop thresholds and checks torrent completeness, open files, and maintenance '
+    'activity. Supports opt-in Gluetun with qBittorrent 5.2 or newer and existing Binhex '
+    'setups. Installation does not enable automatic movement or create a schedule.'
+)
+with catalog.open('w', encoding='utf-8', newline='\n') as stream:
+    stream.write('<?xml version="1.0" encoding="UTF-8"?>\n')
+    stream.write(ET.tostring(catalog_tree.getroot(), encoding='unicode') + '\n')
 (ROOT/'fejes.mover.monitor.plg').write_text(manifest, encoding='utf-8', newline='\n')
 (ROOT/'SHA256SUMS').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.relative_to(ROOT).as_posix()+'\n' for p in [ROOT/'fejes.mover.monitor.plg',*files,*helpers,ROOT/'src/translations.json',ROOT/'icon.svg',ROOT/'icon.png']), encoding='utf-8', newline='\n')
 print('Built self-contained manifest; XML parsed successfully.')
