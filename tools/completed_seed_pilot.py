@@ -12,6 +12,7 @@ import json
 import os
 from pathlib import Path
 import posixpath
+import re
 import subprocess
 import stat
 import tarfile
