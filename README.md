@@ -52,26 +52,23 @@ Observer ist der Standard und zeigt den Status an. Der optionale Advanced-Modus 
 
 ## Current gallery
 
-![Gluetun migration overview for Fejes Mover Monitor](docs/images/store-en-gluetun-20261204.png)
-
-
-English interface crops captured on 2026-11-12. These are actual interface views with point-in-time status and saved settings; values are examples, not recommended defaults or transfer-performance evidence. Private file lists and logs are excluded. The surrounding Unraid theme can differ.
+English screenshots of the current plugin interface, captured in its local demo with sample data. The four views use the same dark appearance and 1440 × 1200 viewport.
 
 ### Mover activity and cache capacity
 
-![Mover activity and cache capacity](docs/images/store-en-monitor-20261112.png)
+![Mover activity and cache capacity](docs/images/store-en-monitor-20270102.png)
 
 ### Waiting content and guarded actions
 
-![Selective movement overview and help](docs/images/store-en-selective-20261112.png)
+![Selective movement overview and help](docs/images/store-en-selective-20270102.png)
 
 ### Existing automation settings
 
-![Free-space threshold and retry interval](docs/images/store-en-settings-20261112.png)
+![Free-space threshold and retry interval](docs/images/store-en-settings-20270102.png)
 
 ### Demo, Observer and Advanced modes
 
-![Operating modes and compatibility limits](docs/images/store-en-setup-20261112.png)
+![Operating modes and compatibility limits](docs/images/store-en-setup-20270102.png)
 
 ## Legacy age-filtered mode features
 

@@ -12,7 +12,8 @@ root = Path(__file__).resolve().parents[1]
 if not shutil.which('php'):
     raise SystemExit('PHP CLI is required for lint and installer checks')
 manifest = root / 'fejes.mover.monitor.plg'
-generated = [manifest, root / 'SHA256SUMS']
+catalog = root / 'plugins/fejes-mover-monitor.xml'
+generated = [manifest, root / 'SHA256SUMS', catalog]
 before = {p: p.read_bytes() for p in generated}
 try:
     subprocess.run([sys.executable, str(root / 'tools/build.py')], check=True)
@@ -28,7 +29,7 @@ plugin = ET.parse(manifest).getroot()
 assert plugin.attrib['min'] == '7.0.0'
 profile = ET.parse(root / 'ca_profile.xml').getroot()
 assert profile.findtext('Profile', '').strip()
-wrapper = ET.parse(root / 'plugins/fejes-mover-monitor.xml').getroot()
+wrapper = ET.parse(catalog).getroot()
 assert wrapper.findtext('PluginURL') == plugin.attrib['pluginURL']
 for page in sorted((root / 'src').glob('*.page')):
     subprocess.run(['php', '-l', str(page)], check=True)
