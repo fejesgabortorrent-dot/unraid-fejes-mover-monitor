@@ -42,7 +42,10 @@ def run(origin='manual'):
     evidence_root = pilot.environment()
     limit = min(n.batch_bytes(settings.get('batch_gib', 16)), pilot.LIMIT)
     with open('/var/run/fejes-completed-service.lock', 'a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {'state': 'deferred', 'reason': 'another_operation_active', 'moved_files': 0}
         if n.PID.exists():
             return {'state': 'blocked', 'reason': 'mover_or_inspection'}
         prior = n.read_json(n.LAST, {})
