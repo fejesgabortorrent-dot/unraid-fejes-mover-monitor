@@ -59,7 +59,14 @@ def tick():
     if settings is None or not settings['enabled'] or not RUNTIME.is_file():
         return {'state':'deferred','reason':'managed_automation_disabled'}
     import selective_mover
-    return selective_mover.run_configured(origin='scheduled')
+    selective_mover.trace_launch('managed_schedule')
+    try:
+        result = selective_mover.run_configured(origin='scheduled')
+    except selective_mover.ERRORS as error:
+        selective_mover.trace_result({'decision': 'unknown', **selective_mover.failure_fields(error)})
+        raise
+    selective_mover.trace_result(result)
+    return result
 
 
 CRON = CONFIG.parent / 'managed-schedule.cron'
